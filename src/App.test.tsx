@@ -40,12 +40,56 @@ describe('Manabou Self-Study App integration tests', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Còn 1 câu đọc hiểu');
     await user.click(screen.getAllByRole('button', { name: 'Xem đáp án' })[2]);
     expect(screen.getByText('3/3')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Đã hoàn thành mục này' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Đã hoàn thành mục này' })).toBeEnabled();
     expect(reading.querySelector('.badge-ok-icon')).toBeInTheDocument();
     await user.clear(answer);
     expect(screen.getByText('2/3')).toBeVisible();
     expect(reading.querySelector('.badge-ok-icon')).toBeNull();
     expect(screen.getByRole('status')).toHaveTextContent('Còn 1 câu đọc hiểu');
+  });
+
+  it('can undo automatic completion, preserve answers across reload, and restore access to the next lesson', async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      schemaVersion: 2,
+      completedSections: { 'v3-l01': lessonTabs },
+      completedReadingQuestionIds: ['l1-q1', 'l1-q3'],
+      readingAnswers: { 'l1-q2': '先生' },
+      writingDrafts: { 'v3-l01': { body: '下書きです。' } },
+    }));
+    window.history.replaceState(null, '', '#/lesson/v3-l01/reading');
+    const user = userEvent.setup();
+    const first = render(<App />);
+    const complete = await screen.findByRole('button', { name: 'このセクションは完了済み' });
+    expect(complete).toHaveAttribute('aria-pressed', 'true');
+    await user.click(complete);
+    expect(screen.getByText('3/3')).toBeVisible();
+    expect(screen.getByDisplayValue('先生')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('完了を取り消しました');
+    expect(first.container.querySelector('.sidebar-progress-pct')).toHaveTextContent('83%');
+    expect(first.container.querySelector('.sidebar-nav-btn--active .badge-ok-icon')).toBeNull();
+    expect(first.container.querySelector('.mobile-tab-btn--active .badge-ok-icon')).toBeNull();
+    first.unmount();
+
+    const reopened = render(<App />);
+    const restore = await screen.findByRole('button', { name: 'このセクションを完了にする' });
+    const sidebar = screen.getByLabelText('学習ナビゲーション');
+    const lesson2 = within(sidebar).getByRole('button', { name: /^第2課/ });
+    expect(restore).toHaveAttribute('aria-pressed', 'false');
+    expect(lesson2).toBeDisabled();
+    const answer = screen.getByDisplayValue('先生');
+    await user.clear(answer);
+    expect(screen.getByText('2/3')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'このセクションを完了にする' })).toBeNull();
+    expect(lesson2).toBeDisabled();
+    await user.type(answer, '先生');
+    expect(lesson2).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'このセクションを完了にする' }));
+    expect(lesson2).toBeEnabled();
+    expect(reopened.container.querySelector('.sidebar-progress-pct')).toHaveTextContent('100%');
+    expect(screen.getByDisplayValue('先生')).toBeInTheDocument();
+    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY)!);
+    expect(saved.writingDrafts['v3-l01'].body).toBe('下書きです。');
+    expect(saved.completedReadingQuestionIds).toEqual(['l1-q1', 'l1-q3']);
   });
 
   it('unlocks the next lesson only after all six sections are complete and relocks it after reset', async () => {
@@ -80,6 +124,10 @@ describe('Manabou Self-Study App integration tests', () => {
     expect(nextLesson).toBeEnabled();
     expect(desktopLesson2).toBeEnabled();
     expect(mobileLesson2).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'このセクションは完了済み' }));
+    expect(nextLesson).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'このセクションを完了にする' }));
+    expect(nextLesson).toBeEnabled();
     expect(within(sidebar).getByRole('button', { name: /^第3課/ })).toBeDisabled();
 
     await user.click(nextLesson);
@@ -178,7 +226,7 @@ describe('Manabou Self-Study App integration tests', () => {
     expect(screen.queryByText('このセクションは完了済み')).not.toBeInTheDocument();
     await user.click(options[2]);
     expect(within(summary).getByRole('status')).toHaveTextContent('正解！');
-    expect(screen.getByRole('button', { name: 'このセクションは完了済み' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'このセクションは完了済み' })).toBeEnabled();
 
     await user.click(screen.getByRole('button', { name: '学習進捗' }));
     expect(window.location.hash).toBe('#/progress');
@@ -875,7 +923,7 @@ describe('Manabou Self-Study App integration tests', () => {
     expect(screen.getByText(/語彙クイズ最高：32\/32/)).toBeInTheDocument();
   });
 
-  it('guards Vol. 4 hiragana grammar search, mid-quiz VI toggle preservation, auto-done completion button lock, thumbnail lightbox focus, and safe import rejection', async () => {
+  it('guards Vol. 4 hiragana grammar search, mid-quiz VI toggle preservation, automatic completion, thumbnail lightbox focus, and safe import rejection', async () => {
     const user = userEvent.setup();
     const { container } = render(<App />);
 
@@ -907,7 +955,7 @@ describe('Manabou Self-Study App integration tests', () => {
     for (const btn of screen.getAllByRole('button', { name: '解答例を見る' })) {
       await user.click(btn);
     }
-    expect(screen.getByRole('button', { name: /このセクションは完了済み/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /このセクションは完了済み/i })).toBeEnabled();
 
     // Start Vocab Quiz, answer question 1, advance to question 2 -> toggling global VI訳 must NOT reset quiz progress!
     const sidebar = screen.getByLabelText('学習ナビゲーション');

@@ -9,6 +9,7 @@ import {
   Layers,
   Lock,
   MessageCircle,
+  Undo2,
 } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -187,11 +188,8 @@ export function LessonView({
   const volumeLessons = availableLessons.filter((l) => l.volume === meta.volume);
   const currentTabIdx = TAB_ITEMS.findIndex((t) => t.id === activeTab);
   const nextTab = TAB_ITEMS[currentTabIdx + 1];
-  const currentSectionMetric = lessonProgress.sections[activeTab];
-  const isCurrentDone = currentSectionMetric.isCompleted;
-  const isCurrentAutoDone =
-    currentSectionMetric.total > 0 &&
-    currentSectionMetric.done >= currentSectionMetric.total;
+  const { isCompleted: isCurrentDone, isReopened, done, total } = lessonProgress.sections[activeTab];
+  const readingIncomplete = activeTab === 'reading' && done < total;
 
   const currentLessonIdx = availableLessons.findIndex((l) => l.id === meta.id);
   const nextLesson = availableLessons[currentLessonIdx + 1];
@@ -476,7 +474,7 @@ export function LessonView({
 
         {/* BOTTOM PROGRESSION BAR */}
         <footer className="lesson-footer-bar">
-          {activeTab === 'reading' && !isCurrentDone ? (
+          {readingIncomplete ? (
             <span role="status" className="vi-sub">
               {readingHint(
                 detail.reading.questions.length - lessonProgress.completedReadingQuestionIds.length,
@@ -487,12 +485,12 @@ export function LessonView({
             <button
               type="button"
               className={`btn-secondary ${isCurrentDone ? 'btn-completed' : ''}`}
-              disabled={isCurrentAutoDone}
+              aria-pressed={isCurrentDone}
               title={
-                isCurrentAutoDone
+                isCurrentDone
                   ? showVietnamese
-                    ? 'Mục này đã tự động hoàn thành 100% qua bài tập'
-                    : 'このセクションの全項目を達成済みのため自動で完了になっています'
+                    ? 'Bỏ đánh dấu hoàn thành và giữ lại bài làm'
+                    : '解答を残して完了を取り消す'
                   : undefined
               }
               onClick={() => onToggleTabCompleted(activeTab)}
@@ -507,6 +505,7 @@ export function LessonView({
                     ? 'このセクションは完了済み'
                     : 'このセクションを完了にする'}
               </span>
+              {isCurrentDone && <Undo2 size={16} aria-hidden="true" />}
             </button>
           )}
 
@@ -548,6 +547,13 @@ export function LessonView({
               </span>
               <ArrowRight size={16} />
             </button>
+          )}
+          {isReopened && !readingIncomplete && (
+            <p role="status" className="lesson-footer-bar__hint vi-sub">
+              {showVietnamese
+                ? 'Đã bỏ đánh dấu hoàn thành. Bài làm của bạn vẫn được lưu.'
+                : '完了を取り消しました。解答は保存されています。'}
+            </p>
           )}
           {!nextTab && nextLessonLocked && (
             <p className="lesson-footer-bar__hint vi-sub">{unlockHint}</p>

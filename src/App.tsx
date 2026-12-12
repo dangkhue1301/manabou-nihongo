@@ -134,7 +134,7 @@ export function App() {
             className="brand-btn"
             onClick={() => navigateView({ kind: 'home' })}
           >
-            <span className="brand-mark">学</span>
+            <img className="brand-mark" src="./japan.svg" width="45" height="30" alt="" />
             <span className="brand-text">
               <strong className="jp-serif">学ぼう！にほんご</strong>
               <small>
@@ -369,7 +369,7 @@ export function App() {
               showVietnamese={state.showVietnamese}
               onChangeTab={(tab) => navigateView({ ...view, tab })}
               onToggleTabCompleted={(tab) =>
-                toggleSectionCompleted(activeLessonMeta.id, tab)
+                toggleSectionCompleted(activeLessonMeta.id, activeLessonProgress.sections[tab])
               }
               onToggleVocabMastered={toggleVocabMastered}
               onSaveWritingDraft={(draft) =>

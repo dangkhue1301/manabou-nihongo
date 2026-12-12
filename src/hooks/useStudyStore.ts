@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { LessonTab } from '../types/lesson';
+import type { SectionProgressMetric } from '../utils/progress';
 
 export type FontScale = 'sm' | 'md' | 'lg';
 
@@ -60,6 +61,7 @@ export interface StudyState {
   showVietnamese: boolean;
   fontScale: FontScale;
   completedSections: Record<string, LessonTab[]>;
+  reopenedSections: Record<string, LessonTab[]>;
   masteredVocabIds: string[];
   writingDrafts: Record<string, WritingDraft>;
   lastLessonId: string;
@@ -106,6 +108,7 @@ export const DEFAULT_STATE: StudyState = {
   showVietnamese: false, // Full Japanese by default; per-sentence VI reveal on demand
   fontScale: 'md',
   completedSections: {},
+  reopenedSections: {},
   masteredVocabIds: [],
   writingDrafts: {},
   lastLessonId: 'v3-l01',
@@ -130,7 +133,7 @@ function sanitizeStringArray(raw: unknown): string[] {
   );
 }
 
-function sanitizeCompletedSections(
+function sanitizeSectionMap(
   raw: unknown
 ): Record<string, LessonTab[]> {
   if (!isPlainObject(raw)) return {};
@@ -277,6 +280,7 @@ const PROGRESS_ARRAY_KEYS = [
 
 const PROGRESS_OBJECT_KEYS = [
   'completedSections',
+  'reopenedSections',
   'writingDrafts',
   'practiceRecords',
   'readingAnswers',
@@ -310,7 +314,8 @@ function sanitizeStudyStateObject(
       VALID_FONT_SCALES.has(parsed.fontScale as FontScale)
         ? (parsed.fontScale as FontScale)
         : (fallbackPrefs?.fontScale ?? DEFAULT_STATE.fontScale),
-    completedSections: sanitizeCompletedSections(parsed.completedSections),
+    completedSections: sanitizeSectionMap(parsed.completedSections),
+    reopenedSections: sanitizeSectionMap(parsed.reopenedSections),
     masteredVocabIds: sanitizeStringArray(parsed.masteredVocabIds),
     writingDrafts: sanitizeWritingDrafts(parsed.writingDrafts),
     lastLessonId:
@@ -415,20 +420,22 @@ export function useStudyStore() {
   }, []);
 
   const toggleSectionCompleted = useCallback(
-    (lessonId: string, tab: LessonTab) => {
+    (lessonId: string, section: SectionProgressMetric) => {
+      const { tab, isCompleted, done, total } = section;
+      const allItemsDone = total > 0 && done >= total;
+      if (tab === 'reading' && !allItemsDone) return;
+
       setState((prev) => {
-        const current = prev.completedSections[lessonId] ?? [];
-        const exists = current.includes(tab);
-        const next = exists
-          ? current.filter((t) => t !== tab)
-          : [...current, tab];
+        const completed = (prev.completedSections[lessonId] ?? []).filter((t) => t !== tab);
+        const reopened = (prev.reopenedSections[lessonId] ?? []).filter((t) => t !== tab);
+        // Override automatic completion without removing the learner's work.
+        if (isCompleted && allItemsDone) reopened.push(tab);
+        if (!isCompleted && !allItemsDone) completed.push(tab);
         return {
           ...prev,
-          ...(exists ? {} : withActivity(prev, lessonId)),
-          completedSections: {
-            ...prev.completedSections,
-            [lessonId]: next,
-          },
+          ...(isCompleted ? {} : withActivity(prev, lessonId)),
+          completedSections: { ...prev.completedSections, [lessonId]: completed },
+          reopenedSections: { ...prev.reopenedSections, [lessonId]: reopened },
         };
       });
     },

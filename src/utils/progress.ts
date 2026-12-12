@@ -27,6 +27,7 @@ export interface SectionProgressMetric {
   ratio: number; // 0..1
   markedCompleted: boolean;
   isCompleted: boolean;
+  isReopened: boolean;
 }
 
 export interface LessonProgressSummary {
@@ -174,6 +175,7 @@ function computeProgressFromSummary(
   state: StudyState
 ): LessonProgressSummary {
   const manualCompletedTabs = state.completedSections[lessonId] ?? [];
+  const reopenedTabs = state.reopenedSections[lessonId] ?? [];
 
   // 1. Reading
   const { readingChoice } = lesson;
@@ -221,14 +223,17 @@ function computeProgressFromSummary(
     // Older saves allowed marking reading complete before all questions were reviewed.
     const markedCompleted = tab !== 'reading' && manualCompletedTabs.includes(tab);
     const autoRatio = total > 0 ? Math.min(1, done / total) : 0;
-    const isCompleted = markedCompleted || (total > 0 && autoRatio >= 1);
+    // Keep this section out of the completion total until the learner confirms it again.
+    const isReopened = reopenedTabs.includes(tab);
+    const isCompleted = !isReopened && (markedCompleted || autoRatio === 1);
     return {
       tab,
       done,
       total,
-      ratio: isCompleted ? 1 : autoRatio,
+      ratio: isReopened ? 0 : isCompleted ? 1 : autoRatio,
       markedCompleted,
       isCompleted,
+      isReopened,
     };
   };
 
@@ -258,6 +263,7 @@ function computeProgressFromSummary(
   const hasStudyActivity = hasAnyProgress || Boolean(
     lastStudiedAt ||
     manualCompletedTabs.includes('reading') ||
+    reopenedTabs.length > 0 ||
     quizBest ||
     hasWritingDraftContent(draft) ||
     summaryAnswer?.trim() ||

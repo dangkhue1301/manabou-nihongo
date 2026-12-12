@@ -180,7 +180,7 @@ function ProgressLessonCard({
               className={`skill-progress-tile ${
                 sec.isCompleted
                   ? 'skill-progress-tile--done'
-                  : pct > 0
+                  : sec.isReopened || pct > 0
                     ? 'skill-progress-tile--started'
                     : ''
               }`}
@@ -200,7 +200,7 @@ function ProgressLessonCard({
                 <strong>
                   {sec.done}/{sec.total}
                 </strong>
-                <span>{pct}%</span>
+                <span>{sec.isReopened ? (showVietnamese ? 'Đang ôn' : '復習中') : `${pct}%`}</span>
               </div>
             </button>
           );

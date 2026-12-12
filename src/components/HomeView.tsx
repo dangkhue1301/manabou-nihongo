@@ -110,6 +110,7 @@ function LessonCatalogCard({
   const pct = lp?.overallPercent ?? 0;
   const doneTabs = lp?.completedTabs.length ?? 0;
   const isFinished = doneTabs >= 6;
+  const canResume = pct > 0 || (lp && Object.values(lp.sections).some((section) => section.isReopened));
 
   return (
     <article
@@ -205,7 +206,7 @@ function LessonCatalogCard({
                 const m = lp?.sections[sec.id];
                 const stateCls = m?.isCompleted
                   ? 'mini-pill--done'
-                  : (m?.ratio ?? 0) > 0
+                  : m?.isReopened || (m?.ratio ?? 0) > 0
                     ? 'mini-pill--started'
                     : '';
                 return (
@@ -241,10 +242,10 @@ function LessonCatalogCard({
             >
               <span>
                 {showVietnamese
-                  ? pct > 0
+                  ? canResume
                     ? 'Học tiếp'
                     : 'Vào học'
-                  : pct > 0
+                  : canResume
                     ? '続きから'
                     : '学習する'}
               </span>
