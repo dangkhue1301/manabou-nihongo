@@ -725,14 +725,7 @@ export function ReadingTab({
             </h3>
           </div>
           <span className="meta-chip">
-            {
-              reading.questions.filter(
-                (q) =>
-                  completedQuestionIds.includes(q.id) ||
-                  Boolean(savedAnswers[q.id]?.trim())
-              ).length
-            }
-            /{reading.questions.length}
+            {completedQuestionIds.length}/{reading.questions.length}
           </span>
         </div>
 
@@ -743,10 +736,7 @@ export function ReadingTab({
               lessonId={lessonId}
               q={q}
               answer={savedAnswers[q.id] ?? ''}
-              isCompleted={
-                completedQuestionIds.includes(q.id) ||
-                Boolean(savedAnswers[q.id]?.trim())
-              }
+              isCompleted={completedQuestionIds.includes(q.id)}
               onSaveAnswer={onSaveAnswer}
               onMarkQuestionReviewed={onMarkQuestionReviewed}
               showFurigana={showFurigana}

@@ -4,6 +4,7 @@ import { lesson02 } from '../data/lessons/vol3/lesson02';
 import { lesson04 } from '../data/lessons/vol3/lesson04';
 import { DEFAULT_STATE, sanitizeImportedState } from '../hooks/useStudyStore';
 import type { StudyState } from '../hooks/useStudyStore';
+import { getLessonAccess } from './lessonAccess';
 import {
   calculateStudyStreak,
   computeLessonProgress,
@@ -58,7 +59,7 @@ describe('progress tracking calculations', () => {
 
     const state: StudyState = {
       ...DEFAULT_STATE,
-      completedSections: { 'v3-l01': ['reading'] }, // overrides reading to 100%
+      completedReadingQuestionIds: ['l1-q1', 'l1-q2', 'l1-q3'],
       masteredVocabIds: ['l1-v01', 'l1-v02', 'fake-vocab-id'], // 2 valid
       practiceRecords: {
         // Deterministic item correct -> counts
@@ -98,7 +99,7 @@ describe('progress tracking calculations', () => {
 
     const res = computeLessonProgress(lesson01, state);
     expect(res.sections.reading.ratio).toBe(1);
-    expect(res.sections.reading.markedCompleted).toBe(true);
+    expect(res.sections.reading.isCompleted).toBe(true);
     expect(res.vocabMastered).toBe(2);
     expect(res.practiceCompleted).toBe(2); // 1 deterministic correct + 1 open attempted
     expect(res.speakingDone).toBe(1);
@@ -114,6 +115,34 @@ describe('progress tracking calculations', () => {
     expect(overall.vocabMasteredTotal).toBe(2);
     expect(overall.practiceCompletedTotal).toBe(2);
     expect(overall.completedTabsTotal).toBe(1);
+  });
+
+  it('requires actual reading progress even when an old backup marks all sections complete', () => {
+    const partial: StudyState = {
+      ...DEFAULT_STATE,
+      completedSections: {
+        'v3-l01': ['reading', 'vocab', 'grammar', 'review', 'speaking', 'writing'],
+      },
+      completedReadingQuestionIds: ['l1-q1', 'l3-q1'],
+      readingAnswers: { 'l1-q1': '確認', 'l1-q2': '  ' },
+    };
+    const progress = computeOverallProgress(partial);
+    const lesson = progress.perLesson['v3-l01'];
+    expect(lesson.sections.reading).toMatchObject({
+      done: 1, total: 3, ratio: 1 / 3, isCompleted: false, markedCompleted: false,
+    });
+    expect(lesson.completedTabs).toHaveLength(5);
+    expect(progress.lessonsCompleted).toBe(0);
+    expect(getLessonAccess(progress).unlockedIds.has('v3-l02')).toBe(false);
+    expect(getLessonAccess(progress).nextLesson?.id).toBe('v3-l01');
+
+    const finished = computeOverallProgress({
+      ...partial,
+      readingAnswers: { 'l1-q2': '先生', 'l1-q3': '来週' },
+    });
+    expect(finished.perLesson['v3-l01'].sections.reading.isCompleted).toBe(true);
+    expect(getLessonAccess(finished).unlockedIds.has('v3-l02')).toBe(true);
+    expect(getLessonAccess(finished).nextLesson?.id).toBe('v3-l02');
   });
 
   it('evaluates Lesson 4 reply postcard checklist with attendance requirement strictly', () => {
@@ -163,8 +192,9 @@ describe('progress tracking calculations', () => {
     const almostDoneState: StudyState = {
       ...DEFAULT_STATE,
       completedSections: {
-        'v3-l01': ['reading', 'grammar', 'review', 'speaking', 'writing'],
+        'v3-l01': ['grammar', 'review', 'speaking', 'writing'],
       },
+      completedReadingQuestionIds: ['l1-q1', 'l1-q2', 'l1-q3'],
       masteredVocabIds: lesson01.vocabulary.slice(0, 38).map((v) => v.id),
     };
     const almostRes = computeLessonProgress(lesson01, almostDoneState);

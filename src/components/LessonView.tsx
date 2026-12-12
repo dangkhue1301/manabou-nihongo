@@ -42,7 +42,6 @@ interface LessonViewProps {
   writingDraft: WritingDraft;
   practiceRecords: Record<string, PracticeProgressEntry>;
   readingAnswers: Record<string, string>;
-  completedReadingQuestionIds: string[];
   quizBest?: QuizScoreRecord;
   practicedSpeakingTaskIds: string[];
   showFurigana: boolean;
@@ -135,6 +134,17 @@ function LessonHeroHeader({
   );
 }
 
+function readingHint(remaining: number, showVietnamese: boolean): string {
+  if (remaining === 0) {
+    return showVietnamese
+      ? 'Chọn đáp án đúng cho câu tổng kết (まとめ) để hoàn thành mục Đọc.'
+      : '「まとめ」で正しい答えを選ぶと、このセクションが完了します。';
+  }
+  return showVietnamese
+    ? `Còn ${remaining} câu đọc hiểu. Hãy trả lời hoặc xem đáp án từng câu.`
+    : `本文の質問はあと${remaining}問です。答えを入力するか、解答例を確認しましょう。`;
+}
+
 export function LessonView({
   meta,
   detail,
@@ -145,7 +155,6 @@ export function LessonView({
   writingDraft,
   practiceRecords,
   readingAnswers,
-  completedReadingQuestionIds,
   quizBest,
   practicedSpeakingTaskIds,
   showFurigana,
@@ -394,7 +403,7 @@ export function LessonView({
               lessonId={detail.id}
               reading={detail.reading}
               savedAnswers={readingAnswers}
-              completedQuestionIds={completedReadingQuestionIds}
+              completedQuestionIds={lessonProgress.completedReadingQuestionIds}
               onSaveAnswer={onSaveReadingAnswer}
               onMarkQuestionReviewed={onMarkQuestionReviewed}
               showFurigana={showFurigana}
@@ -467,30 +476,39 @@ export function LessonView({
 
         {/* BOTTOM PROGRESSION BAR */}
         <footer className="lesson-footer-bar">
-          <button
-            type="button"
-            className={`btn-secondary ${isCurrentDone ? 'btn-completed' : ''}`}
-            disabled={isCurrentAutoDone}
-            title={
-              isCurrentAutoDone
-                ? showVietnamese
-                  ? 'Mục này đã tự động hoàn thành 100% qua bài tập'
-                  : 'このセクションの全項目を達成済みのため自動で完了になっています'
-                : undefined
-            }
-            onClick={() => onToggleTabCompleted(activeTab)}
-          >
-            <CheckCircle2 size={16} />
-            <span>
-              {showVietnamese
-                ? isCurrentDone
-                  ? 'Đã hoàn thành mục này'
-                  : 'Đánh dấu hoàn thành mục này'
-                : isCurrentDone
-                  ? 'このセクションは完了済み'
-                  : 'このセクションを完了にする'}
+          {activeTab === 'reading' && !isCurrentDone ? (
+            <span role="status" className="vi-sub">
+              {readingHint(
+                detail.reading.questions.length - lessonProgress.completedReadingQuestionIds.length,
+                showVietnamese
+              )}
             </span>
-          </button>
+          ) : (
+            <button
+              type="button"
+              className={`btn-secondary ${isCurrentDone ? 'btn-completed' : ''}`}
+              disabled={isCurrentAutoDone}
+              title={
+                isCurrentAutoDone
+                  ? showVietnamese
+                    ? 'Mục này đã tự động hoàn thành 100% qua bài tập'
+                    : 'このセクションの全項目を達成済みのため自動で完了になっています'
+                  : undefined
+              }
+              onClick={() => onToggleTabCompleted(activeTab)}
+            >
+              <CheckCircle2 size={16} />
+              <span>
+                {showVietnamese
+                  ? isCurrentDone
+                    ? 'Đã hoàn thành mục này'
+                    : 'Đánh dấu hoàn thành mục này'
+                  : isCurrentDone
+                    ? 'このセクションは完了済み'
+                    : 'このセクションを完了にする'}
+              </span>
+            </button>
+          )}
 
           {nextTab ? (
             <button

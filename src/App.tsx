@@ -363,7 +363,6 @@ export function App() {
               }
               practiceRecords={state.practiceRecords}
               readingAnswers={state.readingAnswers}
-              completedReadingQuestionIds={state.completedReadingQuestionIds}
               quizBest={state.vocabQuizScores[activeLessonMeta.id]}
               practicedSpeakingTaskIds={state.practicedSpeakingTaskIds}
               showFurigana={state.showFurigana}

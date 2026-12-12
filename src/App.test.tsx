@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import { LESSON_INDEX } from './data/lessonIndex.generated';
 import { computeOverallProgress } from './utils/progress';
 import { DEFAULT_STATE, STORAGE_KEY } from './hooks/useStudyStore';
 import type { LessonTab } from './types/lesson';
@@ -17,6 +18,36 @@ function seedPreviouslyStudied(...lessonIds: string[]) {
 }
 
 describe('Manabou Self-Study App integration tests', () => {
+  it('shows 1/3 as partial when reopening a manually marked reading section and follows answer edits', async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      schemaVersion: 2,
+      showVietnamese: true,
+      completedSections: { 'v3-l01': ['reading'] },
+      completedReadingQuestionIds: ['l1-q1', 'l3-q1'],
+    }));
+    window.history.replaceState(null, '', '#/lesson/v3-l01/reading');
+    const user = userEvent.setup();
+    const { container } = render(<App />);
+    const answer = await screen.findByLabelText('Trả lời câu hỏi 2');
+    const reading = container.querySelector('.sidebar-nav-btn--active')!;
+    expect(screen.getByText('1/3')).toBeVisible();
+    expect(reading).toHaveTextContent('1/3');
+    expect(reading.querySelector('.badge-ok-icon')).toBeNull();
+    expect(container.querySelector('.sidebar-progress-pct')).toHaveTextContent('6%');
+    expect(screen.getByRole('status')).toHaveTextContent('Còn 2 câu đọc hiểu');
+    expect(screen.queryByRole('button', { name: /hoàn thành mục này/i })).not.toBeInTheDocument();
+    await user.type(answer, '先生');
+    expect(screen.getByRole('status')).toHaveTextContent('Còn 1 câu đọc hiểu');
+    await user.click(screen.getAllByRole('button', { name: 'Xem đáp án' })[2]);
+    expect(screen.getByText('3/3')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Đã hoàn thành mục này' })).toBeDisabled();
+    expect(reading.querySelector('.badge-ok-icon')).toBeInTheDocument();
+    await user.clear(answer);
+    expect(screen.getByText('2/3')).toBeVisible();
+    expect(reading.querySelector('.badge-ok-icon')).toBeNull();
+    expect(screen.getByRole('status')).toHaveTextContent('Còn 1 câu đọc hiểu');
+  });
+
   it('unlocks the next lesson only after all six sections are complete and relocks it after reset', async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -83,8 +114,10 @@ describe('Manabou Self-Study App integration tests', () => {
 
   it('continues from Vol. 3 into Vol. 4 and preserves older work without skipping prerequisite lessons', async () => {
     const user = userEvent.setup();
+    const vol3 = Object.entries(LESSON_INDEX).filter(([id]) => id.startsWith('v3-'));
     const backup = {
       schemaVersion: 2,
+      completedReadingQuestionIds: vol3.flatMap(([, entry]) => entry.progress.readingQuestionIds),
       completedSections: {
         ...Object.fromEntries(Array.from({ length: 19 }, (_, i) => [
           `v3-l${String(i + 1).padStart(2, '0')}`, lessonTabs,
@@ -128,7 +161,10 @@ describe('Manabou Self-Study App integration tests', () => {
     expect(screen.getByRole('textbox', { name: '作文の本文' })).toBeInTheDocument();
   });
   it('restores a deep link and grades the Vol. 4 reading summary', async () => {
-    seedPreviouslyStudied('v4-l21');
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      completedSections: { 'v4-l21': ['reading'] },
+      completedReadingQuestionIds: LESSON_INDEX['v4-l21'].progress.readingQuestionIds,
+    }));
     window.history.replaceState(null, '', '#/lesson/v4-l21/invalid-tab');
     const user = userEvent.setup();
     render(<App />);
@@ -138,8 +174,11 @@ describe('Manabou Self-Study App integration tests', () => {
     const options = within(summary).getAllByRole('button', { name: /^[①②③]/ });
     await user.click(options[0]);
     expect(within(summary).getByRole('status')).toHaveTextContent('もう一度確認しましょう');
+    expect(screen.getByText(/「まとめ」で正しい答えを選ぶ/)).toBeInTheDocument();
+    expect(screen.queryByText('このセクションは完了済み')).not.toBeInTheDocument();
     await user.click(options[2]);
     expect(within(summary).getByRole('status')).toHaveTextContent('正解！');
+    expect(screen.getByRole('button', { name: 'このセクションは完了済み' })).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: '学習進捗' }));
     expect(window.location.hash).toBe('#/progress');
@@ -360,9 +399,11 @@ describe('Manabou Self-Study App integration tests', () => {
     const user = userEvent.setup();
     render(<App />);
 
-    // Open Lesson 1 and complete 1 grammar choice + mark reading section complete + master 1 vocab
+    // Complete the reading questions, one grammar choice and one vocabulary item.
     await user.click(screen.getByRole('button', { name: /第1課を学習する/i }));
-    await user.click(screen.getByRole('button', { name: /このセクションを完了にする/i }));
+    for (const answer of screen.getAllByRole('button', { name: '解答例を見る' })) {
+      await user.click(answer);
+    }
 
     const sidebar = screen.getByLabelText('学習ナビゲーション');
     await user.click(within(sidebar).getByRole('button', { name: /3\. 重要な文型/i }));
@@ -445,7 +486,7 @@ describe('Manabou Self-Study App integration tests', () => {
         showVietnamese: true, // legacy v1 without schemaVersion -> migrates cleanly to false!
         completedSections: {
           'v3-l01': 'not-an-array',
-          'v3-l02': ['reading', 'reading', 'nonexistent-tab'],
+          'v3-l02': ['reading', 'vocab', 'vocab', 'nonexistent-tab'],
         },
         masteredVocabIds: ['fake-vocab-1', 'fake-vocab-2'],
         writingDrafts: { 'v3-l01': null },
@@ -459,13 +500,14 @@ describe('Manabou Self-Study App integration tests', () => {
 
     // Migrated to full Japanese default
     expect(screen.getByRole('button', { name: /VI訳/ })).toHaveAttribute('aria-pressed', 'false');
-    // Only 1 valid completed tab ('reading' in v3-l02), 0 valid mastered vocab
+    // Only the manual vocab mark counts. The old reading mark has no questions behind it.
     expect(screen.getByText(`(1/${curriculum.maxTabsTotal} セクション)`)).toBeInTheDocument();
     expect(screen.getByText(`/ ${curriculum.vocabTotal} 語`).parentElement).toHaveTextContent(`0 / ${curriculum.vocabTotal} 語`);
     expect(screen.getByLabelText('文字サイズ変更')).toHaveTextContent('A');
 
-    // Open Lesson 1 and toggle completion safely
+    // Open Lesson 1 and toggle manual completion on Vocabulary.
     await user.click(screen.getByRole('button', { name: /第1課を学習する/i }));
+    await user.click(screen.getByRole('button', { name: /次へ：2\. 新出語彙/i }));
     await user.click(screen.getByRole('button', { name: /このセクションを完了にする/i }));
     expect(screen.getByRole('button', { name: /このセクションは完了済み/i })).toBeInTheDocument();
   });
@@ -817,6 +859,7 @@ describe('Manabou Self-Study App integration tests', () => {
     const backupPayload = JSON.stringify({
       schemaVersion: 2,
       completedSections: { 'v3-l01': ['reading', 'vocab'] },
+      completedReadingQuestionIds: ['l1-q1', 'l1-q2', 'l1-q3'],
       masteredVocabIds: ['l1-v01', 'l1-v02'],
       vocabQuizScores: {
         'v3-l01': { bestScore: 50, total: 32, attempts: 3, lastDate: '2026-12-12' },
@@ -859,10 +902,8 @@ describe('Manabou Self-Study App integration tests', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(imgThumbBtn).toHaveFocus();
 
-    // Manually mark Reading complete, then naturally complete all 3 questions -> bottom completion button locks cleanly
-    const completeBtn = screen.getByRole('button', { name: /このセクションを完了にする/i });
-    await user.click(completeBtn);
-    expect(screen.getByRole('button', { name: /このセクションは完了済み/i })).not.toBeDisabled();
+    // Reading finishes automatically once all three questions have been reviewed.
+    expect(screen.queryByRole('button', { name: 'このセクションを完了にする' })).not.toBeInTheDocument();
     for (const btn of screen.getAllByRole('button', { name: '解答例を見る' })) {
       await user.click(btn);
     }

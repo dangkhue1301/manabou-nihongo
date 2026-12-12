@@ -39,6 +39,7 @@ export interface LessonProgressSummary {
   practiceDeterministicTotal: number;
   practiceCompleted: number; // deterministic correct + open attempted
   practiceTotal: number;
+  completedReadingQuestionIds: string[];
   readingDone: number;
   readingTotal: number;
   speakingDone: number;
@@ -173,18 +174,18 @@ function computeProgressFromSummary(
   state: StudyState
 ): LessonProgressSummary {
   const manualCompletedTabs = state.completedSections[lessonId] ?? [];
-  const completedTabSet = new Set<LessonTab>(manualCompletedTabs);
 
   // 1. Reading
   const { readingChoice } = lesson;
-  const readingTotal = lesson.readingQuestionIds.length + Number(Boolean(readingChoice));
-  const readingDone = lesson.readingQuestionIds.filter(
+  const completedReadingQuestionIds = lesson.readingQuestionIds.filter(
     (id) => state.completedReadingQuestionIds.includes(id) || Boolean(state.readingAnswers[id]?.trim())
-  ).length + Number(Boolean(
-    readingChoice && (readingChoice.correctChoiceId
-      ? state.readingAnswers[readingChoice.id] === readingChoice.correctChoiceId
-      : state.readingAnswers[readingChoice.id])
-  ));
+  );
+  const summaryAnswer = readingChoice && state.readingAnswers[readingChoice.id];
+  const summaryDone = readingChoice?.correctChoiceId
+    ? summaryAnswer === readingChoice.correctChoiceId
+    : Boolean(summaryAnswer?.trim());
+  const readingTotal = lesson.readingQuestionIds.length + Number(Boolean(readingChoice));
+  const readingDone = completedReadingQuestionIds.length + Number(summaryDone);
 
   // 2. Vocab
   const vocabTotal = lesson.vocabularyIds.length;
@@ -217,7 +218,8 @@ function computeProgressFromSummary(
     done: number,
     total: number
   ): SectionProgressMetric => {
-    const markedCompleted = completedTabSet.has(tab);
+    // Older saves allowed marking reading complete before all questions were reviewed.
+    const markedCompleted = tab !== 'reading' && manualCompletedTabs.includes(tab);
     const autoRatio = total > 0 ? Math.min(1, done / total) : 0;
     const isCompleted = markedCompleted || (total > 0 && autoRatio >= 1);
     return {
@@ -255,9 +257,10 @@ function computeProgressFromSummary(
   // Older backups may contain attempts or drafts without a last-studied timestamp.
   const hasStudyActivity = hasAnyProgress || Boolean(
     lastStudiedAt ||
+    manualCompletedTabs.includes('reading') ||
     quizBest ||
     hasWritingDraftContent(draft) ||
-    (readingChoice && state.readingAnswers[readingChoice.id]?.trim()) ||
+    summaryAnswer?.trim() ||
     lesson.grammarItems.some(({ id }) => state.practiceRecords[id]) ||
     lesson.reviewItems.some(({ id }) => state.practiceRecords[id])
   );
@@ -273,6 +276,7 @@ function computeProgressFromSummary(
       grammarStats.deterministicTotal + reviewStats.deterministicTotal,
     practiceCompleted: grammarStats.completed + reviewStats.completed,
     practiceTotal: grammarStats.total + reviewStats.total,
+    completedReadingQuestionIds,
     readingDone,
     readingTotal,
     speakingDone,
