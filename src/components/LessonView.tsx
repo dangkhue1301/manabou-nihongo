@@ -146,6 +146,17 @@ function readingHint(remaining: number, showVietnamese: boolean): string {
     : `本文の質問はあと${remaining}問です。答えを入力するか、解答例を確認しましょう。`;
 }
 
+function undoHint(tab: LessonTab, showVietnamese: boolean): string {
+  if (tab === 'reading') {
+    return showVietnamese
+      ? 'Học lại từ câu đầu và giữ câu trả lời làm bản nháp'
+      : '入力した解答を下書きに戻し、最初の質問からやり直す';
+  }
+  return showVietnamese
+    ? 'Bỏ đánh dấu hoàn thành và giữ lại bài làm'
+    : '解答を残して完了を取り消す';
+}
+
 export function LessonView({
   meta,
   detail,
@@ -401,6 +412,7 @@ export function LessonView({
               lessonId={detail.id}
               reading={detail.reading}
               savedAnswers={readingAnswers}
+              summaryAnswer={lessonProgress.readingSummaryAnswer}
               completedQuestionIds={lessonProgress.completedReadingQuestionIds}
               onSaveAnswer={onSaveReadingAnswer}
               onMarkQuestionReviewed={onMarkQuestionReviewed}
@@ -486,13 +498,7 @@ export function LessonView({
               type="button"
               className={`btn-secondary ${isCurrentDone ? 'btn-completed' : ''}`}
               aria-pressed={isCurrentDone}
-              title={
-                isCurrentDone
-                  ? showVietnamese
-                    ? 'Bỏ đánh dấu hoàn thành và giữ lại bài làm'
-                    : '解答を残して完了を取り消す'
-                  : undefined
-              }
+              title={isCurrentDone ? undoHint(activeTab, showVietnamese) : undefined}
               onClick={() => onToggleTabCompleted(activeTab)}
             >
               <CheckCircle2 size={16} />

@@ -27,6 +27,7 @@ interface ReadingTabProps {
   lessonId: string;
   reading: ReadingSection;
   savedAnswers: Record<string, string>;
+  summaryAnswer?: string;
   completedQuestionIds: string[];
   onSaveAnswer: (lessonId: string, questionId: string, answer: string) => void;
   onMarkQuestionReviewed: (lessonId: string, questionId: string) => void;
@@ -317,6 +318,10 @@ function ReadingQuestionRow({
   const qViReveal = useViReveal(showVietnamese);
   const ansViReveal = useViReveal(showVietnamese);
 
+  useEffect(() => {
+    if (!isCompleted) setIsShown(false);
+  }, [isCompleted]);
+
   return (
     <div className={`question-item ${isCompleted ? 'question-item--done' : ''}`}>
       <div className="question-item__head">
@@ -364,6 +369,15 @@ function ReadingQuestionRow({
               : `質問${q.number}の解答`
           }
         />
+        {!isCompleted && answer.trim() && (
+          <button
+            type="button"
+            className="btn-secondary btn-sm"
+            onClick={() => onSaveAnswer(lessonId, q.id, answer)}
+          >
+            {showVietnamese ? 'Dùng lại câu trả lời' : '前の解答を使う'}
+          </button>
+        )}
         {q.sampleAnswerJp && (
           <button type="button" className="btn-secondary btn-sm" onClick={() => {
             const next = !isShown;
@@ -475,6 +489,7 @@ export function ReadingTab({
   lessonId,
   reading,
   savedAnswers,
+  summaryAnswer,
   completedQuestionIds,
   onSaveAnswer,
   onMarkQuestionReviewed,
@@ -748,7 +763,7 @@ export function ReadingTab({
       {summary && (
         <ReadingSummaryCard
           summary={summary}
-          answer={savedAnswers[summary.id]}
+          answer={summaryAnswer}
           onSelect={(id) => onSaveAnswer(lessonId, summary.id, id)}
           showFurigana={showFurigana}
           showVietnamese={showVietnamese}

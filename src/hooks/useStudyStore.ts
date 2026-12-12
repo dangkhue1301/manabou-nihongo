@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { LESSON_INDEX } from '../data/lessonIndex.generated';
 import type { LessonTab } from '../types/lesson';
 import type { SectionProgressMetric } from '../utils/progress';
 
@@ -68,6 +69,7 @@ export interface StudyState {
   lastLessonTab: LessonTab;
   practiceRecords: Record<string, PracticeProgressEntry>;
   readingAnswers: Record<string, string>;
+  pendingReadingIds: string[];
   completedReadingQuestionIds: string[];
   vocabQuizScores: Record<string, QuizScoreRecord>;
   practicedSpeakingTaskIds: string[];
@@ -115,6 +117,7 @@ export const DEFAULT_STATE: StudyState = {
   lastLessonTab: 'reading',
   practiceRecords: {},
   readingAnswers: {},
+  pendingReadingIds: [],
   completedReadingQuestionIds: [],
   vocabQuizScores: {},
   practicedSpeakingTaskIds: [],
@@ -273,6 +276,7 @@ function sanitizeStudyDates(raw: unknown): string[] {
 
 const PROGRESS_ARRAY_KEYS = [
   'masteredVocabIds',
+  'pendingReadingIds',
   'completedReadingQuestionIds',
   'practicedSpeakingTaskIds',
   'studyDates',
@@ -288,6 +292,28 @@ const PROGRESS_OBJECT_KEYS = [
   'lessonLastStudiedAt',
 ] as const;
 
+function restartReading(state: StudyState, lessonId: string): StudyState {
+  const lesson = LESSON_INDEX[lessonId]?.progress;
+  if (!lesson) return state;
+
+  const ids = new Set(lesson.readingQuestionIds);
+  if (lesson.readingChoice) ids.add(lesson.readingChoice.id);
+  // Keep saved text visible as a draft until the learner uses it again.
+  return {
+    ...state,
+    completedReadingQuestionIds: state.completedReadingQuestionIds.filter((id) => !ids.has(id)),
+    pendingReadingIds: [...new Set([...state.pendingReadingIds, ...ids])],
+    completedSections: {
+      ...state.completedSections,
+      [lessonId]: (state.completedSections[lessonId] ?? []).filter((tab) => tab !== 'reading'),
+    },
+    reopenedSections: {
+      ...state.reopenedSections,
+      [lessonId]: (state.reopenedSections[lessonId] ?? []).filter((tab) => tab !== 'reading'),
+    },
+  };
+}
+
 function sanitizeStudyStateObject(
   parsed: Record<string, unknown>,
   fallbackPrefs?: Pick<StudyState, 'showFurigana' | 'showVietnamese' | 'fontScale'>
@@ -302,7 +328,7 @@ function sanitizeStudyStateObject(
       ? parsed.showVietnamese
       : (fallbackPrefs?.showVietnamese ?? DEFAULT_STATE.showVietnamese);
 
-  return {
+  let state: StudyState = {
     schemaVersion: CURRENT_SCHEMA_VERSION,
     showFurigana:
       typeof parsed.showFurigana === 'boolean'
@@ -329,6 +355,7 @@ function sanitizeStudyStateObject(
         : DEFAULT_STATE.lastLessonTab,
     practiceRecords: sanitizePracticeRecords(parsed.practiceRecords),
     readingAnswers: sanitizeStringRecord(parsed.readingAnswers),
+    pendingReadingIds: sanitizeStringArray(parsed.pendingReadingIds),
     completedReadingQuestionIds: sanitizeStringArray(
       parsed.completedReadingQuestionIds
     ),
@@ -339,6 +366,12 @@ function sanitizeStudyStateObject(
     studyDates: sanitizeStudyDates(parsed.studyDates),
     lessonLastStudiedAt: sanitizeStringRecord(parsed.lessonLastStudiedAt),
   };
+
+  // Earlier versions kept the completed questions when undoing an entire reading section.
+  for (const [lessonId, tabs] of Object.entries(state.reopenedSections)) {
+    if (tabs.includes('reading')) state = restartReading(state, lessonId);
+  }
+  return state;
 }
 
 export function sanitizeImportedState(
@@ -423,7 +456,10 @@ export function useStudyStore() {
     (lessonId: string, section: SectionProgressMetric) => {
       const { tab, isCompleted, done, total } = section;
       const allItemsDone = total > 0 && done >= total;
-      if (tab === 'reading' && !allItemsDone) return;
+      if (tab === 'reading') {
+        if (isCompleted) setState((prev) => restartReading(prev, lessonId));
+        return;
+      }
 
       setState((prev) => {
         const completed = (prev.completedSections[lessonId] ?? []).filter((t) => t !== tab);
@@ -526,6 +562,7 @@ export function useStudyStore() {
           ...prev,
           ...(hasText ? withActivity(prev, lessonId) : {}),
           readingAnswers: nextAnswers,
+          pendingReadingIds: prev.pendingReadingIds.filter((id) => id !== questionId),
         };
       });
     },
@@ -539,6 +576,7 @@ export function useStudyStore() {
         return {
           ...prev,
           ...withActivity(prev, lessonId),
+          pendingReadingIds: prev.pendingReadingIds.filter((id) => id !== questionId),
           completedReadingQuestionIds: [
             ...prev.completedReadingQuestionIds,
             questionId,

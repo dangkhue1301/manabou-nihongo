@@ -41,6 +41,7 @@ export interface LessonProgressSummary {
   practiceCompleted: number; // deterministic correct + open attempted
   practiceTotal: number;
   completedReadingQuestionIds: string[];
+  readingSummaryAnswer?: string;
   readingDone: number;
   readingTotal: number;
   speakingDone: number;
@@ -179,10 +180,12 @@ function computeProgressFromSummary(
 
   // 1. Reading
   const { readingChoice } = lesson;
+  const currentAnswer = (id: string) =>
+    state.pendingReadingIds.includes(id) ? undefined : state.readingAnswers[id];
   const completedReadingQuestionIds = lesson.readingQuestionIds.filter(
-    (id) => state.completedReadingQuestionIds.includes(id) || Boolean(state.readingAnswers[id]?.trim())
+    (id) => state.completedReadingQuestionIds.includes(id) || Boolean(currentAnswer(id)?.trim())
   );
-  const summaryAnswer = readingChoice && state.readingAnswers[readingChoice.id];
+  const summaryAnswer = readingChoice && currentAnswer(readingChoice.id);
   const summaryDone = readingChoice?.correctChoiceId
     ? summaryAnswer === readingChoice.correctChoiceId
     : Boolean(summaryAnswer?.trim());
@@ -266,6 +269,7 @@ function computeProgressFromSummary(
     reopenedTabs.length > 0 ||
     quizBest ||
     hasWritingDraftContent(draft) ||
+    lesson.readingQuestionIds.some((id) => state.pendingReadingIds.includes(id)) ||
     summaryAnswer?.trim() ||
     lesson.grammarItems.some(({ id }) => state.practiceRecords[id]) ||
     lesson.reviewItems.some(({ id }) => state.practiceRecords[id])
@@ -283,6 +287,7 @@ function computeProgressFromSummary(
     practiceCompleted: grammarStats.completed + reviewStats.completed,
     practiceTotal: grammarStats.total + reviewStats.total,
     completedReadingQuestionIds,
+    readingSummaryAnswer: summaryAnswer,
     readingDone,
     readingTotal,
     speakingDone,
