@@ -1,0 +1,38 @@
+{
+  "name": "manabou-web",
+  "version": "1.0.0",
+  "description": "Web tự học tiếng Nhật theo giáo trình 学ぼう！にほんご (Manabou! Nihongo) Vol. 3–4",
+  "type": "module",
+  "scripts": {
+    "index:lessons": "node scripts/generate-lesson-index.mjs",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "lucide-react": "^1.90.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "jsdom": "^31.2.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^5.1.2"
+  },
+  "license": "MIT",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/dangkhue1301/manabou-nihongo.git"
+  },
+  "homepage": "https://dangkhue1301.github.io/manabou-nihongo/"
+}
